@@ -1,0 +1,22 @@
+Run (UTC) 2026-12-28T15:52:28+00:00
+Microsoft Edge 159.0.4402.78 (headless, desktop + narrow CSS viewports)
+$ node --version
+v24.24.0
+$ node -p process.platform
+win32
+$ node -p process.arch
+x64
+$ node starter/build.cjs --check
+PASS standalone HTML matches source
+$ node reference/check.cjs
+PASS standalone HTML matches source
+PASS 1 初照 min 2 budget 3 winning masks 2 masks 8 lit 0>1
+PASS 2 退潮 min 4 budget 4 winning masks 1 masks 32 lit 0>0>0>1
+PASS 3 双生 min 2 budget 3 winning masks 2 masks 8 lit 1>2
+PASS 4 潮锁 min 4 budget 5 winning masks 2 masks 32 lit 0>0>0>1
+PASS 5 离岸 min 4 budget 5 winning masks 2 masks 32 lit 0>0>1>2
+PASS 6 远汐 min 5 budget 5 winning masks 2 masks 64 lit 0>0>1>2>3
+PASS 6 normal + 6 night replays, 176 orientations, 2080 mirror transitions
+PASS shortest paths, undo/reset, lock on final step, split loop, rocks, invalid input
+$ node qa/browser.cjs --capture
+desktop 1180x820 PASS 185  /  phone 375x820 PASS 185  /  starter PASS

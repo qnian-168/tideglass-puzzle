@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <title>潮汐折光 · 浏览器验收</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        16px/1.5 'Segoe UI',
+        'Microsoft Yahei',
+        sans-serif;
+      background: #041625;
+      color: #dff;
+    }
+    main {
+      display: flex;
+      gap: 16px;
+      padding: 0 16px;
+    }
+    iframe {
+      flex: none;
+      display: block;
+      border: none;
+      border-radius: 12px;
+      background: #071b2c;
+    }
+    header {
+      height: 66px;
+      display: flex;
+      align-items: center;
+      gap: 1em;
+      padding: 0 22px;
+    }
+    #report {
+      color: #92eed7;
+      white-space: pre;
+    }
+  </style>
+  <header><strong>潮汐折光 · TIDEGLASS</strong><span id="report">正在加载</span></header>
+  <main>
+    <iframe id="desktop" width="1180" height="820" title="桌面"></iframe>
+    <iframe id="phone" width="375" height="820" title="窄屏"></iframe>
+  </main>
+  <script>
+    const out = document.getElementById('report');
+    async function suite() {
+      const log = [];
+      function run(frame) {
+        return new Promise((resolve, reject) => {
+          frame.onload = () => {
+            try {
+              const doc = frame.contentDocument,
+                win = frame.contentWindow;
+              const id = (n) => doc.getElementById(n);
+              const cv = id('plate');
+              const btns = doc.querySelectorAll('nav button');
+              let n = 0;
+              function check(condition, label) {
+                if (!condition) throw Error(frame.id + ' ' + label);
+                n++;
+              }
+              function layout() {
+                check(doc.documentElement.scrollWidth <= win.innerWidth, 'horizontal overflow');
+                const b = cv.getBoundingClientRect();
+                check(
+                  b.width > 260 && Math.abs(b.width - b.height) < 1 && b.right <= win.innerWidth,
+                  'square board',
+                );
+                for (const el of [id('mode'), id('hint'), id('reset'), id('undo'), ...btns]) {
+                  const t = el.getBoundingClientRect();
+                  check(t.width >= 22 && t.left >= 0 && t.right <= win.innerWidth + 0.5, 'control fit');
+                }
+              }
+              function click(i) {
+                const b = cv.getBoundingClientRect();
+                const opts = {
+                  bubbles: true,
+                  clientX: b.left + (((i % 7) + 0.5) * b.width) / 7,
+                  clientY: b.top + ((Math.floor(i / 7) + 0.5) * b.height) / 7,
+                };
+                cv.dispatchEvent(new win.MouseEvent('click', opts));
+              }
+              function key(k) {
+                cv.dispatchEvent(
+                  new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+                );
+              }
+              const score = () => Number(id('score').textContent.split('/')[0]);
+              const moves = () => Number(id('moves').textContent);
+              const done = () => !id('banner').hidden;
+              layout();
+              check(btns.length === 6 && id('stage').textContent.startsWith('01'), 'first stage');
+              check(moves() === 3 && score() === 0 && !done(), 'fresh');
+              id('hint').click();
+              check(id('help').textContent.includes('列') && moves() === 3, 'free hint');
+              click(0);
+              check(moves() === 3, 'empty cell');
+              click(30);
+              check(moves() === 2, 'valid turn');
+              id('undo').click();
+              check(moves() === 3, 'undo');
+              key('ArrowRight');
+              key('Enter');
+              check(moves() === 2, 'keyboard');
+              key('z');
+              check(moves() === 3, 'keyboard undo');
+              click(25);
+              click(25);
+              key('h');
+              check(id('help').textContent.includes('撤销'), 'not enough moves');
+              click(25);
+              check(done() && moves() === 0 && id('action').textContent === '重试', 'loss');
+              click(30);
+              check(moves() === 0 && score() === 0, 'loss lock');
+              id('action').click();
+              check(!done() && moves() === 3, 'retry');
+              click(30);
+              key('r');
+              check(moves() === 3, 'keyboard reset');
+              btns[2].click();
+              click(11);
+              check(score() === 1 && !done(), 'one beacon');
+              click(11);
+              check(score() === 0 && !done(), 'no stale beacon after reversal');
+              click(39);
+              check(
+                score() === 1 && done() && id('action').textContent === '重试',
+                'no cumulative win',
+              );
+              id('undo').click();
+              check(score() === 0 && !done() && moves() === 1, 'undo after loss');
+              btns[0].click();
+              const normal = [
+                [30, 9],
+                [11, 39, 36, 22],
+                [11, 39],
+                [29, 8, 12, 23],
+                [10, 12, 31, 40],
+                [29, 3, 15, 26, 47],
+              ];
+              for (let pass = 0; pass < 2; pass++) {
+                if (pass) {
+                  btns[5].click();
+                  id('mode').click();
+                  click(3);
+                  check(moves() === 5 && id('help').textContent.includes('暗处'), 'night restriction');
+                  check(!btns[0].classList.contains('pass'), 'separate progress');
+                  btns[0].click();
+                }
+                for (let k = 0; k < 6; k++) {
+                  const steps = pass && k === 5 ? [29, 15, 3, 26, 47] : normal[k];
+                  check(btns[k].getAttribute('aria-pressed') === 'true', 'stage ' + (k + 1));
+                  const budget = moves();
+                  for (const [j, cell] of steps.entries()) {
+                    click(cell);
+                    check(moves() === budget - j - 1, 'charge once at ' + cell);
+                    check(done() === (j === steps.length - 1), 'no early win');
+                    if (!pass && k === 5)
+                      check(score() === [0, 0, 1, 2, 3][j], 'beacons after step ' + (j + 1));
+                  }
+                  check(
+                    id('outcome').textContent === (k === 5 ? '全线通明' : '信标已点亮'),
+                    'win stage ' + (k + 1),
+                  );
+                  check(
+                    id('banner').getBoundingClientRect().top >= cv.getBoundingClientRect().bottom,
+                    'board unoccluded',
+                  );
+                  check(
+                    id('action').getBoundingClientRect().bottom <= win.innerHeight,
+                    'action reachable',
+                  );
+                  id('action').click();
+                }
+                check(doc.querySelectorAll('nav .pass').length === 6, 'all six');
+              }
+              id('mode').click();
+              btns[5].click();
+              click(38);
+              check(moves() === 4, 'coupled mirror reverse input');
+              id('reset').click();
+              check(moves() === 5, 'reset button');
+              for (const i of normal[5].slice(0, frame.id === 'desktop' ? 5 : 3)) click(i);
+              check(score() === (frame.id === 'desktop' ? 3 : 1), 'final evidence');
+              layout();
+              log.push(frame.id + ' ' + win.innerWidth + 'x' + win.innerHeight + ' PASS ' + n);
+              resolve();
+            } catch (e) {
+              reject(e);
+            }
+          };
+          frame.src = '../reference/index.html';
+        });
+      }
+      for (const id of ['desktop', 'phone']) await run(document.getElementById(id));
+      const starter = document.createElement('iframe');
+      starter.style.display = 'none';
+      document.body.append(starter);
+      await new Promise((resolve, reject) => {
+        starter.onload = () => {
+          const d = starter.contentDocument;
+          if (
+            d.querySelectorAll('nav button').length !== 6 ||
+            !d.getElementById('help').textContent.includes('起始工程')
+          )
+            return reject(Error('starter'));
+          d.querySelectorAll('nav button')[5].click();
+          if (d.getElementById('name').textContent !== '远汐')
+            return reject(Error('starter selection'));
+          resolve();
+        };
+        starter.src = '../starter/index.html';
+      });
+      log.push('starter PASS');
+      return log.join('  /  ');
+    }
+    suite()
+      .then((s) => {
+        out.textContent = s;
+        document.title = 'PASS';
+        return fetch('/result', { method: 'POST', body: s });
+      })
+      .catch((e) => {
+        out.textContent = 'FAIL ' + e.message;
+        document.title = 'FAIL';
+        fetch('/result', { method: 'POST', body: out.textContent });
+      });
+  </script>
+</html>
